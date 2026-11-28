@@ -1,9 +1,9 @@
 {
   "app": "discipline-book",
-  "version": "1.2.20",
+  "version": "1.2.22",
   "notes": [
-    "رفع مشکل اسپویلر شدن بخش‌هایی از پیام ارسال به معاون در شاد (بخش‌های خالی گزارش دیگر «||» نمی‌سازند).",
-    "پیام‌های قدیمی همچنان درست خوانده می‌شوند."
+    "جدول کلاس در چاپ عمودی و در یک صفحه شد؛ ستون‌ها باریک و اعداد درشت‌تر (فونت خودکار بر اساس تعداد دانش‌آموزان و طول نام‌ها).",
+    "در پیش‌نمایش همهٔ گزارش‌ها، دکمهٔ «دانلود عکس» اضافه شد (عکس PNG باکیفیت؛ گزارش چندصفحه‌ای هر صفحه یک عکس)."
   ],
   "files": [
     "index.html",
@@ -13,12 +13,12 @@
     "manifest-teacher.json"
   ],
   "sha256": {
-    "index.html": "1126f8a74ea3e5f0c6d3de7153d2bdf07d93763b4ac133e4e2cf6484385957fb",
-    "teacher.html": "e84628d0fd2aed4541899a06fbe0b96cac633dcb7d3dd6e47d66ee4514af3fd8",
-    "sw.js": "cdedeefa5da88f76219d98873d33383135b127016052d4783570d585a7bf8e6a",
+    "index.html": "31403685a143210f970e31732eb1c5876aeac99a20a9c3713ecb9212e0c4bded",
+    "teacher.html": "03ef6459c8e3d331dbcc71e490fa764acfe3a31c3b7d54fe96fb106f1cd2e08a",
+    "sw.js": "c7e30aa9e993ca168e2be0c916e5fdcf676062e906890a71b9690f991364c507",
     "manifest.json": "483f2f2c615a962114be6161018df42612cfd364a7db006b4e814a26a8ce5efa",
     "manifest-teacher.json": "9a7861ab9c6c782b55c152a61a46fceab861a806ab54f97855a4481af8903d94"
   },
-  "cache": "discipline-book-v1.2.20-a85f172e",
-  "date": "2026-10-30"
+  "cache": "discipline-book-v1.2.22-95db7480",
+  "date": "2026-11-28"
 }

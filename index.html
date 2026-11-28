@@ -549,6 +549,7 @@
     .pv-bar .pv-title { flex: 1; font-weight: 700; font-size: 14px; text-align: center; }
     .pv-bar .btn { padding: 9px 16px; font-size: 14px; font-weight: 700; }
     .pv-bar .btn:disabled { opacity: .5; }
+    @media (max-width: 480px) { .pv-bar { gap: 6px; padding: 8px 8px; } .pv-bar .btn { padding: 8px 10px; font-size: 13px; } .pv-bar .pv-title { font-size: 12px; } }
     .pv-bar .btn.btn-outline { background: transparent; color: #fff; border: 1px solid rgba(255,255,255,.55); }
     .pv-body { flex: 1; overflow: auto; padding: 14px 8px 30px; -webkit-overflow-scrolling: touch; }
     .pv-wrap { position: relative; margin: 0 auto; direction: ltr; }
@@ -3423,6 +3424,59 @@ if (window.__CM_LOCKED) { if (document.readyState==='loading') document.addEvent
         });
     }
 
+    // ===== دانلود گزارش به‌صورت عکس PNG باکیفیت (هر صفحه یک عکس) =====
+    // همان چیدمان پیش‌نمایش/چاپ (fitDocPages) در یک iframe پنهان ساخته می‌شود و هر صفحه با SVG foreignObject روی canvas (۳ برابر) کشیده می‌شود.
+    function prepareReportPages(html) {
+        return new Promise(function(resolve, reject) {
+            var land = /size:\s*A4\s+landscape/i.test(html);
+            var PW = land ? 1123 : 794, PH = land ? 794 : 1123;
+            var mm = html.match(/@page\s*\{[^}]*?margin:\s*([\d.]+)cm\s+([\d.]+)cm\s+([\d.]+)cm\s+([\d.]+)cm/i) || [0, 0.8, 1, 0.3, 1];
+            var iframe = document.createElement('iframe');
+            iframe.style.cssText = 'position:fixed;left:-10000px;top:0;width:' + PW + 'px;height:' + PH + 'px;border:0;visibility:hidden;';
+            document.body.appendChild(iframe);
+            function dispose() { if (iframe.parentNode) iframe.parentNode.removeChild(iframe); }
+            var doc;
+            try { doc = iframe.contentWindow.document; doc.open(); doc.write(html); doc.close(); }
+            catch (e) { dispose(); reject(e); return; }
+            setTimeout(function() {
+                try {
+                    fitDocPages(doc, html);
+                    var count = doc.querySelectorAll('.page').length || 1;
+                    var h1 = doc.querySelector('.h');
+                    var title = (h1 && h1.textContent.trim()) || (doc.title || '').trim() || 'گزارش';
+                    function renderPage(i, S) {
+                        return new Promise(function(res, rej) {
+                            try {
+                                var clone = doc.documentElement.cloneNode(true);
+                                var outers = [].map.call(clone.querySelectorAll('.page'), function(pg) { return pg.parentNode; });
+                                outers.forEach(function(o, k) { if (k !== i && o.parentNode) o.parentNode.removeChild(o); });
+                                clone.querySelector('body').setAttribute('style', 'margin:' + mm[1] + 'cm ' + mm[2] + 'cm ' + mm[3] + 'cm ' + mm[4] + 'cm;');
+                                clone.setAttribute('style', 'width:' + PW + 'px;height:' + PH + 'px;background:#fff;overflow:hidden;');
+                                var xhtml = new XMLSerializer().serializeToString(clone);
+                                var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + PW + '" height="' + PH + '"><foreignObject x="0" y="0" width="' + PW + '" height="' + PH + '">' + xhtml + '</foreignObject></svg>';
+                                var img = new Image();
+                                img.onload = function() {
+                                    try {
+                                        var cv = document.createElement('canvas'); cv.width = PW * S; cv.height = PH * S;
+                                        var cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height);
+                                        cx.drawImage(img, 0, 0, cv.width, cv.height);
+                                        cv.toBlob(function(b) { b ? res(b) : rej(new Error('ساخت تصویر ممکن نشد (حافظه).')); }, 'image/png');
+                                    } catch (e) { rej(e); }
+                                };
+                                img.onerror = function() { rej(new Error('رسم گزارش ممکن نشد.')); };
+                                img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+                            } catch (e) { rej(e); }
+                        });
+                    }
+                    resolve({
+                        count: count, title: title, dispose: dispose,
+                        render: function(i) { return renderPage(i, 3).catch(function() { return renderPage(i, 2); }); }   // اگر حافظه کم بود با کیفیت کمی پایین‌تر
+                    });
+                } catch (e) { dispose(); reject(e); }
+            }, 450);
+        });
+    }
+
     // پیش‌نمایش گزارش؛ دکمهٔ «چاپ» بالای صفحه است و چاپ فقط با زدن آن انجام می‌شود
     function openPrintWindow(html) {
         var land = /size:\s*A4\s+landscape/i.test(html);
@@ -3431,11 +3485,12 @@ if (window.__CM_LOCKED) { if (document.readyState==='loading') document.addEvent
         ov.className = 'modal-overlay open print-preview';
         ov.innerHTML =
             '<div class="pv-bar"><button type="button" class="btn btn-primary" id="pvPrint" disabled>🖨️ چاپ</button>' +
+            '<button type="button" class="btn btn-outline" id="pvImg" disabled>🖼️ دانلود عکس</button>' +
             '<div class="pv-title">پیش‌نمایش گزارش</div>' +
             '<button type="button" class="btn btn-outline" id="pvClose">✕ بستن</button></div>' +
             '<div class="pv-body"><div class="pv-wrap" id="pvWrap"><iframe id="pvFrame" style="width:' + PW + 'px;height:600px;"></iframe></div></div>';
         document.body.appendChild(ov);
-        var iframe = ov.querySelector('#pvFrame'), wrap = ov.querySelector('#pvWrap'), btnP = ov.querySelector('#pvPrint'), body = ov.querySelector('.pv-body');
+        var iframe = ov.querySelector('#pvFrame'), wrap = ov.querySelector('#pvWrap'), btnP = ov.querySelector('#pvPrint'), btnI = ov.querySelector('#pvImg'), body = ov.querySelector('.pv-body');
         function close() { document.removeEventListener('keydown', onKey); if (ov.parentNode) ov.parentNode.removeChild(ov); }
         function onKey(e) { if (!ov.parentNode) { document.removeEventListener('keydown', onKey); return; } if (e.key === 'Escape') close(); }
         document.addEventListener('keydown', onKey);
@@ -3462,11 +3517,36 @@ if (window.__CM_LOCKED) { if (document.readyState==='loading') document.addEvent
             } catch(e) {}
             scaleSheet();
             btnP.disabled = false;
+            btnI.disabled = false;
         }, 600);
         window.addEventListener('resize', function rs() { if (!ov.parentNode) { window.removeEventListener('resize', rs); return; } try { scaleSheet(); } catch(e) {} });
         btnP.addEventListener('click', function() {
             try { iframe.contentWindow.focus(); iframe.contentWindow.print(); }
             catch(e) { alert('❌ خطا در چاپ: ' + e.message); }
+        });
+        // دانلود عکس PNG باکیفیت؛ اگر گزارش چند صفحه باشد، هر صفحه یک عکس جدا
+        btnI.addEventListener('click', function() {
+            var label = btnI.textContent, pages = null;
+            btnI.disabled = true; btnP.disabled = true; btnI.textContent = '⏳ در حال ساخت...';
+            prepareReportPages(html).then(function(pg) {
+                pages = pg;
+                if (pg.count > 1 && !confirm('این گزارش ' + toPersianNum(pg.count) + ' صفحه است؛ هر صفحه در یک عکس جداگانه دانلود شود؟\n(اگر مرورگر پرسید، «دانلود چند فایل» را مجاز کنید.)')) return;
+                var base = safeFileName(pg.title), i = 0;
+                function next() {
+                    if (i >= pg.count) return Promise.resolve();
+                    var k = i++;
+                    btnI.textContent = '⏳ ' + toPersianNum(k + 1) + ' از ' + toPersianNum(pg.count);
+                    return pg.render(k).then(function(blob) {
+                        saveBlob(blob, base + (pg.count > 1 ? ' - صفحه ' + (k + 1) : '') + '.png');
+                    }).then(function() { return new Promise(function(r) { setTimeout(r, 450); }); }).then(next);
+                }
+                return next();
+            }).catch(function(e) {
+                alert('❌ ساخت عکس ممکن نشد: ' + ((e && e.message) || e));
+            }).then(function() {
+                if (pages) pages.dispose();
+                btnI.textContent = label; btnI.disabled = false; btnP.disabled = false;
+            });
         });
     }
 
@@ -5380,8 +5460,8 @@ if (window.__CM_LOCKED) { if (document.readyState==='loading') document.addEvent
 
     // ===== تب ۳: جدول کلی کلاس =====
     function classTableHtml(cls, rows, print) {
-        var h = print ? '<table class="mx">' : '<div style="overflow-x:auto;"><table class="report-mini-table">';
-        h += '<thead><tr><th style="width:34px;">#</th><th>نام و نام خانوادگی</th><th>حاضر</th><th>غایب موجه</th><th>غایب غیرموجه</th><th>تأخیر</th><th>درصد حضور</th><th>رفتار مثبت</th><th>رفتار منفی</th></tr></thead><tbody>';
+        var h = print ? '<table class="ct">' : '<div style="overflow-x:auto;"><table class="report-mini-table">';
+        h += '<thead><tr><th' + (print ? '' : ' style="width:34px;"') + '>#</th><th>نام و نام خانوادگی</th><th>حاضر</th><th>غایب موجه</th><th>غایب غیرموجه</th><th>تأخیر</th><th>درصد حضور</th><th>رفتار مثبت</th><th>رفتار منفی</th></tr></thead><tbody>';
         rows.forEach(function(r, i) {
             var a = r.stats.attendance, ap = attPercent(a);
             h += '<tr>';
@@ -5415,11 +5495,28 @@ if (window.__CM_LOCKED) { if (document.readyState==='loading') document.addEvent
         html += '</div>';
         content.innerHTML = html;
         document.getElementById('btnPrintClassTable').addEventListener('click', function() {
-            var p = '<html><head><meta charset="UTF-8"><title>گزارش انضباطی کلاس</title><style>' + cardCss().replace('A4 portrait', 'A4 landscape') + 'table.mx th,table.mx td{padding:3px 5px;font-size:10pt;}</style></head><body>';
+            // اندازهٔ فونت خودکار: بزرگ‌ترین اندازه‌ای که جدول هنوز در «یک» صفحهٔ A4 عمودی جا شود.
+            // محدودیت ارتفاع: ارتفاع قابل استفاده ≈ ۱۰۶۸px؛ بالای صفحه ≈ ۱۱۲px؛ سطر عنوان ستون‌ها ≈ ۱٫۸۴f+۴؛ هر ردیف ≈ ۱٫۲f+۳
+            // محدودیت عرض: عرض قابل استفاده ≈ ۷۱۸px؛ مجموع عرض ستون‌ها بر حسب em + حدود ۵۰px حاشیه و خط جدول
+            var n = rows.length, maxNm = 0;
+            rows.forEach(function(r) { var l = fullName(r.student).length; if (l > maxNm) maxNm = l; });
+            var byH = (1068 - 8 - 112 - 4 - 3 * n) / (1.84 + 1.2 * n);
+            var byW = (718 - 50) / (2.2 + 7 * 3.8 + maxNm * 0.6 + 1.2);
+            var f = Math.max(7, Math.min(20, byH, byW));
+            f = Math.floor(f * 2) / 2;
+            var hf = Math.max(8, Math.round(f * 0.8 * 2) / 2);
+            var ctCss = '.h{font-size:15pt;line-height:1.3;padding:2px 0 5px 0;margin-bottom:6px;}' +
+                'table.ct{width:auto;margin:0 auto;font-size:' + f + 'px;}' +                                   // جدول باریک و وسط‌چین (نه تمام‌عرض)
+                'table.ct th,table.ct td{padding:1px 2px;line-height:1.2;white-space:nowrap;}' +
+                'table.ct th{font-size:' + hf + 'px;line-height:1.15;white-space:normal;}' +                      // تیتر ستون‌ها می‌تواند دو خطی شود
+                'table.ct th:first-child,table.ct td:first-child{width:2.2em;}' +                                // ستون ردیف
+                'table.ct th:nth-child(n+3),table.ct td:nth-child(n+3){width:3.8em;}' +                         // ستون‌های عددی باریک
+                'table.ct td.name{padding:1px 5px;}';
+            var p = '<html><head><meta charset="UTF-8"><title>گزارش انضباطی کلاس</title><style>' + cardCss() + ctCss + '</style></head><body>';
             p += '<div class="h">گزارش انضباطی کلاس ' + escapeHtml(cls.className) + '</div>' + yearLine();
-            p += '<div style="text-align:center;font-size:11pt;margin-bottom:8px;">بازهٔ گزارش: ' + monthRangeText(reportFilterFrom, reportFilterTo) + '</div>';
+            p += '<div style="text-align:center;font-size:10pt;line-height:1.3;margin-bottom:4px;">بازهٔ گزارش: ' + monthRangeText(reportFilterFrom, reportFilterTo) + '</div>';
             p += classTableHtml(cls, rows, true);
-            p += '<div style="margin-top:20px;display:flex;justify-content:space-between;font-size:11pt;"><div>امضای معلم: ______________</div><div>تاریخ: ' + getTodayJalaliStr() + '</div></div>';
+            p += '<div style="margin-top:8px;display:flex;justify-content:space-between;font-size:10pt;line-height:1.3;"><div>امضای معلم: ______________</div><div>تاریخ: ' + getTodayJalaliStr() + '</div></div>';
             p += '</body></html>';
             openPrintWindow(p);
         });
@@ -6336,7 +6433,7 @@ if (window.__CM_LOCKED) { if (document.readyState==='loading') document.addEvent
     /* ═══════════════════════════════════════════════════
        🔄 به‌روزرسانی از GitHub
        ═══════════════════════════════════════════════════ */
-    var APP_VERSION = '1.2.20';
+    var APP_VERSION = '1.2.22';
     var realLS = localStorage, UPD_KEY = 'cmupd_v1';   // ذخیره‌گاه حساب کاربر (نه localStorage خام)
 
     var UPD_REPO = 'ymasoomi68-glitch/Discipline', UPD_BRANCH = 'HEAD';
