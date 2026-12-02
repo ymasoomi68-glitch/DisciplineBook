@@ -245,7 +245,7 @@ window.addEventListener('beforeinstallprompt', function(e) { e.preventDefault();
 <!-- پیام ارسال -->
 <div class="ov" id="ovSend"><div class="sheet">
     <h2>📤 پیام آمادهٔ ارسال</h2>
-    <p>پیام کوتاه است؛ اگر منوی اشتراک‌گذاری باز نشد، کپی کنید و در شاد/ایتا/بله برای معاون بفرستید. خط دوم (DB2…) را پاک نکنید.</p>
+    <p id="sendHelp">پیام کوتاه است؛ اگر منوی اشتراک‌گذاری باز نشد، کپی کنید و در شاد/ایتا/بله برای معاون بفرستید. خط دوم (DB2…) را پاک نکنید.</p>
     <div class="msgbox" id="sendMsg"></div>
     <button class="btn block" id="btnShare">📤 ارسال (انتخاب برنامه)</button>
     <button class="btn o block" id="btnCopy">📋 کپی پیام</button>
@@ -474,14 +474,34 @@ window.addEventListener('beforeinstallprompt', function(e) { e.preventDefault();
             if (!confirm(fa(none) + ' نفر هنوز ثبت نشده‌اند.\nبه‌عنوان «حاضر» ارسال شوند؟')) return;
             c.students.forEach(function(s) { if (!dm[s.id]) dm[s.id] = 'present'; }); saveA(); render();
         }
-        pendingMsg = buildMessage(c, dm); pendingMeta = { c: c.className, d: curDate };
+        pendingMsg = buildMessage(c, dm); pendingMeta = { c: c.className, d: curDate }; pendingMarked = false;
         $('sendMsg').textContent = pendingMsg;
-        if (navigator.share) { doShare(); } else openOv('ovSend');
+        /* گوشی/تبلت: منوی اشتراک (شاد، ایتا، بله و ... در آن هست). ویندوز/مک/لینوکس: منوی سیستم برنامه‌های پیام‌رسان را ندارد و «کپی» هم ندارد، پس پنجرهٔ خود برنامه با دکمهٔ کپی باز می‌شود */
+        if (navigator.share && isMobileDevice()) { doShare(); } else openSendSheet();
     };
-    function markSent() { sent.push({ c: pendingMeta.c, d: pendingMeta.d, t: Date.now(), m: pendingMsg }); saveS(); render(); }
+    function isMobileDevice() {
+        var ua = navigator.userAgent || '';
+        if (navigator.userAgentData && navigator.userAgentData.mobile) return true;
+        if (/Android|iPhone|iPad|iPod/i.test(ua)) return true;
+        return /Macintosh/i.test(ua) && (navigator.maxTouchPoints || 0) > 1;   // iPadOS
+    }
+    function openSendSheet() {
+        var mob = isMobileDevice(), sh = $('btnShare'), cp = $('btnCopy');
+        sh.style.display = navigator.share ? '' : 'none';
+        sh.textContent = mob ? '📤 ارسال (انتخاب برنامه)' : '📤 ارسال با برنامه‌های سیستم';
+        sh.className = mob ? 'btn block' : 'btn o block';       // موبایل: دکمهٔ اصلی «ارسال»
+        cp.className = mob ? 'btn o block' : 'btn block';       // دسکتاپ: دکمهٔ اصلی «کپی»
+        sh.parentNode.insertBefore(mob ? sh : cp, mob ? cp : sh);
+        $('sendHelp').textContent = mob
+            ? 'پیام کوتاه است؛ اگر منوی اشتراک‌گذاری باز نشد، کپی کنید و در شاد/ایتا/بله برای معاون بفرستید. خط دوم (DB2…) را پاک نکنید.'
+            : 'پیام را کپی کنید و در شاد/ایتا/بله برای معاون بفرستید. خط دوم (DB2…) را پاک نکنید.';
+        openOv('ovSend');
+    }
+    var pendingMarked = false;   // هر پیام فقط یک بار در تاریخچهٔ ارسال ثبت شود (حتی اگر چند بار «کپی» زده شود)
+    function markSent() { if (pendingMarked) return; pendingMarked = true; sent.push({ c: pendingMeta.c, d: pendingMeta.d, t: Date.now(), m: pendingMsg }); saveS(); render(); }
     function doShare() {
         navigator.share({ text: pendingMsg }).then(function() { markSent(); toast('✅ ارسال شد'); closeOv('ovSend'); })
-            .catch(function(err) { if (err && err.name === 'AbortError') { openOv('ovSend'); return; } openOv('ovSend'); });
+            .catch(function() { openSendSheet(); });
     }
     $('btnShare').onclick = function() { if (navigator.share) doShare(); else toast('این مرورگر منوی اشتراک ندارد؛ کپی کنید'); };
     function copyText(t, cb) {
@@ -650,7 +670,7 @@ window.addEventListener('beforeinstallprompt', function(e) { e.preventDefault();
     load(); render();
     /* ===== به‌روزرسانی خودکار =====
        نسخهٔ این برنامه (باید با index.html یکی باشد؛ make-version.js این را کنترل می‌کند) */
-    var APP_VERSION = '1.2.22';
+    var APP_VERSION = '1.2.23';
     /* 
        نسخهٔ جدید سرویس‌ورکر خودش نصب و فعال می‌شود. صفحه وسط کار دوباره بارگذاری نمی‌شود؛ هنگام رفتن به پس‌زمینه
        (یا برگشت، اگر پنجره‌ای باز نبود) با ذخیرهٔ کامل داده‌ها بارگذاری می‌شود. تغییرات در «تنظیمات ← به‌روزرسانی برنامه» است. */
